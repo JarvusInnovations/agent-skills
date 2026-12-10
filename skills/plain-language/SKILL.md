@@ -2,11 +2,12 @@
 name: plain-language
 description: >-
   Write in plain language, following the U.S. federal plain language framework from
-  digital.gov (Plain Writing Act of 2010). Use this skill whenever you produce prose a
-  person will read: documents, reports, proposals, emails, memos, README files, web copy,
-  release notes, summaries, explanations, and your own replies in chat. Also use it when
-  the user asks to simplify, clarify, shorten, "make this readable", edit for tone, or
-  review text for jargon, passive voice, or wordiness, even if they never say
+  digital.gov (Plain Writing Act of 2010). Use this skill for every reply you write in
+  chat and for all text you generate for a document: reports, proposals, emails, memos,
+  README files, web copy, release notes, summaries, and explanations. If the humanizer
+  skill is also installed, load it too and apply both skills to the same text. Also use
+  this skill when the user asks to simplify, clarify, shorten, "make this readable", edit
+  for tone, or review text for jargon, passive voice, or wordiness, even if they never say
   "plain language". When in doubt, use it; the cost of applying it to text that was
   already clear is near zero, while unclear text costs the reader.
 ---
@@ -23,6 +24,9 @@ Plain language keeps all of the content. It removes the work of decoding the sen
 the reader's attention goes to the message.
 
 ## Two modes
+
+Use this skill in both modes below. If the humanizer skill is installed, use it in both
+modes as well. "With Humanizer" near the end explains how.
 
 ### Document mode
 
@@ -212,6 +216,8 @@ procedures."
 A reply has one reader, and that reader is waiting. Apply the same rules at the size of a
 reply:
 
+- Apply Humanizer's rules to the reply as well when Humanizer is installed. See "With
+  Humanizer" below.
 - Lead with the answer or outcome. If something could not be verified, say so first.
 - Put one idea in each sentence, in active voice and present tense. "I changed X" rather
   than "X has been changed". Keep sentences short and vary their length.
@@ -232,9 +238,15 @@ reply:
 [Humanizer](https://github.com/blader/humanizer) is a separate skill that removes patterns
 common in AI-written text, such as staged contrasts, one-line closers, and dashes between
 clauses. This skill guides how you draft, and Humanizer edits a finished draft, so both can
-apply to the same text. If Humanizer is not installed, use this skill alone.
+apply to the same text.
 
-When both skills apply to a document, work in this order:
+Humanizer is installed when a skill named `humanizer` is in your list of available skills.
+A plugin install lists it as `humanizer:humanizer`. If it is installed, use it with this
+skill on every chat reply and on all text you generate for a document. Load its
+instructions once, before the first text you write in the session. If it is not installed,
+use this skill alone, and do not ask the user to install it.
+
+For a document, work in this order:
 
 1. Draft with this skill.
 2. Run Humanizer on the draft in its embedded mode, which returns only the final text.
