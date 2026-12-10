@@ -1,16 +1,17 @@
 # Plain language word list
 
-Quick-lookup substitutions. The tables under "From the guide" reproduce the examples on
-digital.gov's Plain Language Guide (https://digital.gov/guides/plain-language). The last
-section adds common substitutions in the same spirit that the guide does not list; treat
-those as conventions, not as part of the framework.
+Use these tables to look up a substitution quickly. The tables under "From the guide"
+reproduce the examples on digital.gov's Plain Language Guide
+(https://digital.gov/guides/plain-language). The last section adds similar common
+substitutions that the guide does not list. Treat those as conventions, not as part of the
+framework.
 
 Prefer the left column. Keep the right column only when it is the exact term the audience
 uses and expects.
 
 ## From the guide
 
-### Familiar words instead of formal ones
+### Familiar words
 
 | Say | Instead of |
 |---|---|
@@ -25,7 +26,7 @@ uses and expects.
 | us, we | this activity, command |
 | use | utilize, utilization |
 
-### Prepositional phrases that hide a short word
+### Prepositional padding
 
 | Say | Instead of |
 |---|---|
@@ -46,8 +47,9 @@ uses and expects.
 | We analyze data. | We conduct an analysis of the data. |
 | We manage the program. | We are responsible for management of the program. |
 
-Hidden verbs end in -ment, -tion, -sion, -ance, or -ing, often sit between "the" and "of",
-and often need an empty verb such as achieve, effect, give, have, make, reach, or take.
+Hidden verbs end in -ment, -tion, -sion, -ance, or -ing and often sit between "the" and
+"of". They often need an empty verb such as achieve, effect, give, have, make, reach, or
+take.
 
 ### Doublets and triplets
 
@@ -76,8 +78,8 @@ absolutely, actually, completely, really, quite, totally, very
 | may | discretionary action |
 | should | recommendation |
 
-Do not use "shall". It is ambiguous between obligation and prediction and rarely appears
-in everyday speech.
+Do not use "shall". It can mean an obligation or a prediction, and it rarely appears in
+everyday speech.
 
 ### Double negatives
 
@@ -89,8 +91,8 @@ in everyday speech.
 | only if | is not ... unless |
 | You must get the agency's express approval for any noise compatibility program. | No approval of any noise compatibility program may be implied in the absence of the agency's express approval. |
 
-Ordinary words with a negative meaning: unless, fail to, notwithstanding, except, other than.
-Watch for them after "not" and find a positive word instead.
+Some ordinary words have a negative meaning: unless, fail to, notwithstanding, except,
+other than. Watch for them after "not" and find a positive word instead.
 
 ### Abbreviations
 
@@ -118,7 +120,8 @@ hyphen for paired equal terms: "faculty-student ratio".
 
 ## Additions beyond the guide
 
-Common substitutions in the same spirit. Not part of the digital.gov framework.
+These common substitutions follow the same approach. They are not part of the digital.gov
+framework.
 
 | Say | Instead of |
 |---|---|

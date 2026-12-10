@@ -3,12 +3,13 @@
 
 Usage:  python3 scripts/fetch_guide.py [output_dir]
 
-Writes one file per guide section (principles, writing, design, test) plus the
-Plain Writing Act resource page into the references/ folder next to this
-script, or into output_dir if given. Each file keeps
-the source URL of every page so the text can be checked against the site.
+The script writes one file per guide section (principles, writing, design, test),
+plus the Plain Writing Act resource page. The files go into the references/
+folder next to this script, or into output_dir if you give one. Each file keeps
+the source URL of every page, so you can check the text against the site.
 
-Requires: requests-free (uses urllib), beautifulsoup4, pandoc on PATH.
+Requires beautifulsoup4, and pandoc on PATH. The script fetches pages with
+urllib, so it does not need the requests package.
 """
 import pathlib
 import re
