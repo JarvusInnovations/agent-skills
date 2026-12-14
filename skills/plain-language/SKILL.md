@@ -8,7 +8,7 @@ description: >-
   skill is also installed, load it too and apply both skills to the same text. Also use
   this skill when the user asks to simplify, clarify, shorten, "make this readable", edit
   for tone, or review text for jargon, passive voice, or wordiness, even if they never say
-  "plain language". When in doubt, use it; the cost of applying it to text that was
+  "plain language". If in doubt, use it; the cost of applying it to text that was
   already clear is near zero, while unclear text costs the reader.
 ---
 
@@ -59,7 +59,7 @@ the topic is important gives the reader nothing to act on.
 
 ### Writer's voice
 
-When you edit someone else's text, keep their voice. Plain language lowers the effort of
+If you edit someone else's text, keep their voice. Plain language lowers the effort of
 reading, and it leaves the writer's opinions, humor, and asides in place. If the user
 gives a writing sample, match its word choice and sentence length.
 
@@ -123,8 +123,8 @@ cut words and make responsibilities clear.
 ### Short sentences
 
 Long sentences with stacked clauses and exceptions usually mean
-the writer has not decided what to say. Split them. When an "if" clause is long, make it
-its own sentence: "Suppose that... In this case, you may..."
+the writer has not decided what to say. Split them. Make a long "if" clause its own
+sentence: "Suppose that... In this case, you may..."
 
 Keep most sentences under about 25 words, and vary the length below that limit. A row of
 very short sentences makes the reader work out how the pieces connect. Join two short
@@ -156,6 +156,31 @@ Three nouns in a row is the limit; past that, readers cannot
 tell which noun is the main one. Add prepositions and articles: "procedures to protect the
 safety of workers in underground mines," not "underground mine worker safety protection
 procedures."
+
+### Question words
+
+Do not start a sentence, heading, label, or list item with "What", "Which", "When",
+"Where", "Why", or "How" unless it is a real question that ends with a question mark. A
+reader expects a question after one of these words, and a statement that starts with one
+holds back its subject.
+
+Rewrite the opening:
+
+- State the point. Write "The review found two faults", not "What the review found".
+- Name the subject. Write "The Basic plan fits small teams", not "Which plan fits small
+  teams".
+- Use another connective. Write "After the run ends, I merge it", not "When the run ends,
+  I merge it".
+- Name the place. Write "The logs are in the `logs` folder", not "Where to find the logs".
+- Give the cause. Write "The build failed because the disk was full", not "Why the build
+  failed".
+- Name the topic in a heading or label. Write "Install steps", not "How to install".
+
+A real question keeps its opening word: "How do I appeal?" works as a heading if readers
+bring that question to the text. Leave quoted text as it was written.
+
+This rule is an addition to the digital.gov guide. The guide's own text in `references/`
+does not follow it.
 
 ## Word choice
 
@@ -191,7 +216,7 @@ procedures."
 - Use lists for steps, requirements, conditions, and exceptions. Introduce a list with a
   sentence that carries information the items share, such as who must act or when the list
   applies: "To apply, send us:". A sentence that only announces the list ("Here are the
-  steps:", "The list below shows...") adds nothing. When a heading already names the list,
+  steps:", "The list below shows...") adds nothing. If a heading already names the list,
   start the list directly under the heading. Keep items parallel: do not mix things to
   submit with actions to take. Number the list when order matters. Do not list trivia;
   overuse dilutes the effect.
@@ -232,6 +257,8 @@ reply:
 - Use headings only in long replies, and then no more than a few.
 - Do not put lead-in headers on paragraphs. If a paragraph needs a heading, give it a
   plain one of about two words on its own line.
+- Follow "Question words" above. Start a sentence, heading, or list item with "What",
+  "Which", "When", "Where", "Why", or "How" only if it is a real question.
 
 ## With Humanizer
 
@@ -256,9 +283,9 @@ For a document, work in this order:
 For a chat reply, apply both sets of rules as you write and send one reply. Show
 Humanizer's first draft and its list of tells only when the user asks for them.
 
-Where the two skills disagree, decide by topic:
+If the two skills disagree, decide by topic:
 
-| Topic | What to do |
+| Topic | Decision |
 |---|---|
 | Facts | Neither skill may drop or change a fact, name, number, or date. |
 | Writer's voice | Humanizer decides. Match a writing sample when the user gives one, and leave informal text in its own register. |
@@ -290,13 +317,15 @@ questions. A "yes" means you have something to fix.
     list?
 12. Does any row of short sentences open with the same word, or any short line only
     repeat the point before it?
+13. Does any sentence, heading, label, or list item start with "What", "Which", "When",
+    "Where", "Why", or "How" without being a real question?
 
 ## Reference files
 
 The files under `references/` are the guide itself, section by section, with every
 example. Read them when the task is large or when you need to show your work.
 
-| Read | When |
+| File | Use it for |
 |---|---|
 | `references/principles.md` | Deciding audience, structure, and organization for a long document; cutting wordiness; handling jargon and definitions. |
 | `references/writing.md` | Sentence-level editing: active voice, tense, hidden verbs, short sentences, familiar terms, style, FAQs, PDFs, links. |

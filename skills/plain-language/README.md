@@ -9,6 +9,10 @@ with the answer, writes in active voice and present tense, and says "you" and "w
 uses familiar words, cuts words that do not work, and shapes the page with short
 paragraphs, informative headings, lists, and tables.
 
+The skill adds one rule that is not in the guide. The agent does not start a sentence,
+heading, label, or list item with "What", "Which", "When", "Where", "Why", or "How" unless
+it is a real question that ends with a question mark.
+
 Plain language keeps all of the content. It removes the work of decoding the sentence, so
 the reader's attention goes to the message.
 
@@ -101,7 +105,7 @@ then available everywhere, and the agent always applies it in that repo.
 ## With Humanizer
 
 [Humanizer](https://github.com/blader/humanizer) is a separate skill that removes patterns
-common in AI-written text. The two skills are compatible. When Humanizer is installed,
+common in AI-written text. The two skills are compatible. If Humanizer is installed,
 plain-language tells the agent to load it and to apply both skills to every chat reply and
 to all text it generates for a document. If Humanizer is not installed, this skill works
 alone.
@@ -152,7 +156,7 @@ To install Humanizer, follow the
 [installation instructions in the Humanizer repo](https://github.com/blader/humanizer#installation).
 Install it at the same scope as plain-language.
 
-No other setup is needed. When the agent loads plain-language, the skill tells it to load
+No other setup is needed. Once the agent loads plain-language, the skill tells it to load
 Humanizer too.
 
 The agent decides from the plain-language description when to load the skill, and it does
