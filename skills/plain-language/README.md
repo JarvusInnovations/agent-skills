@@ -54,7 +54,7 @@ commands below with one of these sources:
 
 ### Global setup
 
-Install the skill for every session on the computer:
+Run this command in your terminal to install the skill for every session on the computer:
 
 ```bash
 npx skills add --global <repo> --skill plain-language
@@ -66,17 +66,10 @@ Add this line to `~/.claude/CLAUDE.md`, and create the file if it does not exist
 Use the plain-language skill for all documents and for every reply to me.
 ```
 
-You can also have Claude do it for you with this prompt:
-
-```
-Add the following line to my global CLAUDE.md file at ~/.claude/CLAUDE.md: "Use the
-plain-language skill for all documents and for every reply to me." Create the file if it
-doesn't exist.
-```
-
 ### Repo setup
 
-To limit the skill to one repo or workspace, run the install from the repo's root folder:
+To limit the skill to one repo or workspace, run the install in your terminal from the
+repo's root folder:
 
 ```bash
 npx skills add <repo> --skill plain-language
@@ -89,14 +82,6 @@ repo root:
 Use the plain-language skill for all documents and for every reply.
 ```
 
-You can also have Claude do it for you with this prompt:
-
-```
-Add the following line to this repo's CLAUDE.md file: "Use the plain-language skill for
-all documents and for every reply." Create a CLAUDE.md file in this repo if it doesn't
-exist.
-```
-
 If you commit the skill and the line, they apply to everyone who works in the repo.
 
 You can also install the skill globally and add the line to one repo only. The skill is
@@ -105,10 +90,10 @@ then available everywhere, and the agent always applies it in that repo.
 ## With Humanizer
 
 [Humanizer](https://github.com/blader/humanizer) is a separate skill that removes patterns
-common in AI-written text. The two skills are compatible. If Humanizer is installed,
-plain-language tells the agent to load it and to apply both skills to every chat reply and
-to all text it generates for a document. If Humanizer is not installed, this skill works
-alone.
+common in AI-written text. The two skills are compatible. To use both, install Humanizer
+and name both skills in your `CLAUDE.md` line, as "Setup" below shows. plain-language then
+tells the agent how to apply them together. Without that line, plain-language works alone,
+even if Humanizer is installed.
 
 Each skill fixes problems the other leaves in:
 
@@ -123,12 +108,13 @@ Each skill fixes problems the other leaves in:
 For a document, the agent works in this order:
 
 1. It drafts with plain-language.
-2. It runs Humanizer on the draft in Humanizer's embedded mode, which returns only the
-   final text.
+2. It edits the draft with Humanizer's rules.
 3. It repeats the plain-language final check, because a Humanizer edit can merge sentences
    past 25 words.
+4. It tells you that both skills edited the document when it hands it over.
 
-For a chat reply, the agent applies both sets of rules as it writes and sends one reply.
+For a chat reply, the agent applies both sets of rules as it writes and sends one reply. If
+you ask which changes came from Humanizer, the agent shows them.
 
 ### Disagreements
 
@@ -156,12 +142,14 @@ To install Humanizer, follow the
 [installation instructions in the Humanizer repo](https://github.com/blader/humanizer#installation).
 Install it at the same scope as plain-language.
 
-No other setup is needed. Once the agent loads plain-language, the skill tells it to load
-Humanizer too.
+Then use this line in `CLAUDE.md` in place of the one from "Install" above:
 
-The agent decides from the plain-language description when to load the skill, and it does
-not always load a skill before a chat reply. To apply both skills to every reply without
-relying on that, add the `CLAUDE.md` line from "Install" above.
+```
+Use the plain-language and humanizer skills for all documents and for every reply to me.
+```
+
+plain-language uses Humanizer only when you ask for it, so this line is required. Having
+Humanizer installed is not enough.
 
 The "With Humanizer" section of `SKILL.md` was checked against Humanizer 4.0.0. Humanizer
 changes its patterns between releases, so check that section again after a major Humanizer

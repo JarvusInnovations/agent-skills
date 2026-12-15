@@ -4,9 +4,8 @@ description: >-
   Write in plain language, following the U.S. federal plain language framework from
   digital.gov (Plain Writing Act of 2010). Use this skill for every reply you write in
   chat and for all text you generate for a document: reports, proposals, emails, memos,
-  README files, web copy, release notes, summaries, and explanations. If the humanizer
-  skill is also installed, load it too and apply both skills to the same text. Also use
-  this skill when the user asks to simplify, clarify, shorten, "make this readable", edit
+  README files, web copy, release notes, summaries, and explanations. Also use this skill
+  when the user asks to simplify, clarify, shorten, "make this readable", edit
   for tone, or review text for jargon, passive voice, or wordiness, even if they never say
   "plain language". If in doubt, use it; the cost of applying it to text that was
   already clear is near zero, while unclear text costs the reader.
@@ -25,8 +24,8 @@ the reader's attention goes to the message.
 
 ## Two modes
 
-Use this skill in both modes below. If the humanizer skill is installed, use it in both
-modes as well. "With Humanizer" near the end explains how.
+Use this skill in both modes below. If the user has also asked for the humanizer skill,
+"With Humanizer" near the end explains how to use the two together.
 
 ### Document mode
 
@@ -241,7 +240,7 @@ does not follow it.
 A reply has one reader, and that reader is waiting. Apply the same rules at the size of a
 reply:
 
-- Apply Humanizer's rules to the reply as well when Humanizer is installed. See "With
+- If the user has asked for Humanizer too, apply its rules to the reply as well. See "With
   Humanizer" below.
 - Lead with the answer or outcome. If something could not be verified, say so first.
 - Put one idea in each sentence, in active voice and present tense. "I changed X" rather
@@ -267,21 +266,21 @@ common in AI-written text, such as staged contrasts, one-line closers, and dashe
 clauses. This skill guides how you draft, and Humanizer edits a finished draft, so both can
 apply to the same text.
 
-Humanizer is installed when a skill named `humanizer` is in your list of available skills.
-A plugin install lists it as `humanizer:humanizer`. If it is installed, use it with this
-skill on every chat reply and on all text you generate for a document. Load its
-instructions once, before the first text you write in the session. If it is not installed,
-use this skill alone, and do not ask the user to install it.
+Use Humanizer only when the user asks for it, in their instructions or in the conversation.
+A line in `CLAUDE.md` such as "Use the plain-language and humanizer skills for every reply"
+counts as asking. Having the skill installed does not. Without that request, use this
+skill alone, and do not ask the user to install Humanizer.
 
 For a document, work in this order:
 
 1. Draft with this skill.
-2. Run Humanizer on the draft in its embedded mode, which returns only the final text.
+2. Edit the draft with Humanizer's rules.
 3. Run the final check below on the result. A Humanizer edit can merge sentences past 25
    words or remove a transition the reader needs.
+4. When you hand over the document, tell the user that both skills edited it.
 
-For a chat reply, apply both sets of rules as you write and send one reply. Show
-Humanizer's first draft and its list of tells only when the user asks for them.
+For a chat reply, apply both sets of rules as you write and send one reply. If the user
+asks which changes came from Humanizer, show them.
 
 If the two skills disagree, decide by topic:
 
