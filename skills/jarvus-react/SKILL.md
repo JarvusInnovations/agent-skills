@@ -42,6 +42,8 @@ Read only the references needed for the task. For a new project, start with the 
 guide, then open the patterns guide. Open the shadcn or MapLibre reference only when that
 layer is in scope.
 
+To keep a page current as server data changes, use the **`jarvus-live-updates`** skill.
+
 ## Base Conventions
 
 ### Imports
