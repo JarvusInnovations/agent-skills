@@ -44,6 +44,7 @@ npx skills add JarvusInnovations/agent-skills --skill <name>
 
 - [`jarvus-react`](skills/jarvus-react/README.md) — Frontend development using Bun + Vite + React 19 + Tailwind CSS v4 + React Router v7 (shadcn/ui optional)
 - [`jarvus-fastify`](skills/jarvus-fastify/README.md) — Backend development using Fastify 5 + TypeScript on Bun
+- [`jarvus-live-updates`](skills/jarvus-live-updates/README.md) — Live updates in web apps: a cursor-ordered change feed over Server-Sent Events, a long-poll door for CLIs and agents, and refetching through the normal read API. Server pattern for Bun + Fastify, plus a React hook.
 - [`jarvus-flutter`](skills/jarvus-flutter/README.md) — Mobile app development using Flutter + Riverpod + go_router
 - [`jarvus-dbt`](skills/jarvus-dbt/README.md) — Jarvus house conventions for dbt (modeling, testing, sqlfluff/CI); the opinionated layer over dbt-labs' first-party dbt skills
 - [`jarvus-extjs`](skills/jarvus-extjs/README.md) — Maintaining the legacy Slate ExtJS 6.2 classic apps (SlateAdmin, Slate CBL); frozen-stack house patterns + Cypress e2e spec idioms

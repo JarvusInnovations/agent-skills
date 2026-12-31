@@ -47,6 +47,8 @@ repo also ships an npm-distributed CLI that needs the Node toolchain.
 | [mcp-integration.md](references/mcp-integration.md) | Integrating MCP server for AI agent access |
 | [gotchas.md](references/gotchas.md) | Debugging issues, common mistakes and fixes |
 
+To tell clients that something changed (SSE, long poll), use the **`jarvus-live-updates`** skill.
+
 ## Quick Reference
 
 ### Commands
