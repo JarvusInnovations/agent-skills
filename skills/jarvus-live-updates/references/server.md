@@ -1,6 +1,6 @@
 # Server Pattern
 
-The log, the wake signal, and the two routes, on Bun + Fastify 5 + TypeScript. The code here
+The log, the wake signal, and the route, on Bun + Fastify 5 + TypeScript. The code here
 was run on Bun 1.4.3 and Fastify 5.12.
 
 ## Contents
@@ -8,7 +8,7 @@ was run on Bun 1.4.3 and Fastify 5.12.
 - [How It Fits Together](#how-it-fits-together)
 - [The Feed](#the-feed)
 - [The Log on SQLite](#the-log-on-sqlite)
-- [The Routes](#the-routes)
+- [The Route](#the-route)
 - [Wiring It Up](#wiring-it-up)
 - [More Than One Process](#more-than-one-process)
 - [Testing](#testing)
@@ -20,8 +20,8 @@ was run on Bun 1.4.3 and Fastify 5.12.
 |-------|-----|
 | `LiveLog` | The durable log, in the service's own database |
 | `Waker` | Wakes sleeping requests when a scope changes. Carries no event |
-| `LiveFeed` | Reads the log for both doors |
-| Routes | Check access, count held requests, set headers |
+| `LiveFeed` | Reads the log for both forms, stream and JSON |
+| Route | Checks access, counts held requests, picks the form, sets headers |
 
 Each connection **pulls** from the log at its own pace. Nothing pushes events into a queue per
 client. That one choice settles three problems:
@@ -110,12 +110,21 @@ export class LiveFeed {
     return { events, cursor: events.at(-1)?.id ?? cursor, reset: false }
   }
 
-  /** The long-poll door: answer at once if there is news, else hold up to `ms`. */
-  async poll(scope: string, cursor: string | undefined, ms: number, signal: AbortSignal) {
-    const deadline = Date.now() + ms
+  /**
+   * The JSON form: answer at once if there is news, else hold up to `waitMs`.
+   * Null means access was lost while the request was held.
+   */
+  async poll(
+    scope: string,
+    cursor: string | undefined,
+    opts: { waitMs: number; signal: AbortSignal; allowed: () => Promise<boolean> },
+  ): Promise<Batch | null> {
+    const { waitMs, signal, allowed } = opts
+    const deadline = Date.now() + waitMs
     for (;;) {
       const nap = this.waker.arm(scope, Math.max(0, deadline - Date.now()), signal)
       try {
+        if (!(await allowed())) return null
         const batch = await this.after(scope, cursor)
         const waiting = cursor !== undefined && !batch.reset && batch.events.length === 0
         if (!waiting || Date.now() >= deadline || signal.aborted) return batch
@@ -126,7 +135,7 @@ export class LiveFeed {
     }
   }
 
-  /** The stream door: one text/event-stream body. */
+  /** The stream form: one text/event-stream body. */
   async *stream(
     scope: string,
     cursor: string | undefined,
@@ -277,7 +286,9 @@ db.transaction(() => {
 `floor` is what makes `reset` work. Without it, a pruned log looks the same as a quiet one,
 and an old client silently misses changes.
 
-## The Routes
+## The Route
+
+One URL per scope. The `Accept` header picks the form.
 
 ```typescript
 // src/live/routes.ts
@@ -292,12 +303,15 @@ interface LiveRouteOptions {
   principalId: (request: FastifyRequest) => string
   heartbeatMs?: number
   maxHeldPerPrincipal?: number
+  /** False on a host that cannot hold a stream. Every answer is then JSON. */
+  streams?: boolean
 }
 
 type Live = { Params: { scope: string }; Querystring: { after?: string; wait?: number } }
 
 const liveRoutes: FastifyPluginAsync<LiveRouteOptions> = async (fastify, opts) => {
-  const { feed, canRead, principalId, heartbeatMs = 15_000, maxHeldPerPrincipal = 20 } = opts
+  const { feed, canRead, principalId, streams = true } = opts
+  const { heartbeatMs = 15_000, maxHeldPerPrincipal = 20 } = opts
   const closing = new AbortController()
   const held = new Map<string, number>()
 
@@ -331,43 +345,10 @@ const liveRoutes: FastifyPluginAsync<LiveRouteOptions> = async (fastify, opts) =
     return AbortSignal.any([gone.signal, closing.signal])
   }
 
-  // Door 1: Server-Sent Events.
-  fastify.get<Live>(
-    '/:scope/stream',
-    {
-      exposeHeadRoute: false, // a HEAD twin would run the stream with nobody reading it
-      schema: { querystring: { type: 'object', properties: { after: { type: 'string' } } } },
-    },
-    async (request, reply) => {
-      const signal = await admit(request, reply)
-      if (!signal) return reply
-
-      // The header wins: a native reconnect repeats the original URL, stale ?after= and all.
-      const header = request.headers['last-event-id']
-      const cursor = typeof header === 'string' && header !== '' ? header : request.query.after
-      const { scope } = request.params
-
-      reply
-        .header('content-type', 'text/event-stream')
-        .header('cache-control', 'no-store, no-transform')
-        .header('incremental', '?1')
-        .header('x-accel-buffering', 'no')
-      return reply.send(
-        Readable.from(
-          feed.stream(scope, cursor, {
-            heartbeatMs,
-            signal,
-            allowed: () => canRead(request, scope),
-          }),
-        ),
-      )
-    },
-  )
-
-  // Door 2: long poll.
   fastify.get<Live>(
     '/:scope',
     {
+      exposeHeadRoute: false, // a HEAD twin would run the stream with nobody reading it
       schema: {
         querystring: {
           type: 'object',
@@ -381,17 +362,60 @@ const liveRoutes: FastifyPluginAsync<LiveRouteOptions> = async (fastify, opts) =
     async (request, reply) => {
       const signal = await admit(request, reply)
       if (!signal) return reply
+
+      const { scope } = request.params
       const { after, wait = 0 } = request.query
-      reply.header('cache-control', 'no-store')
-      return feed.poll(request.params.scope, after, wait * 1000, signal)
+      // The header wins: a native reconnect repeats the original URL, stale ?after= and all.
+      const header = request.headers['last-event-id']
+      const cursor = typeof header === 'string' && header !== '' ? header : after
+
+      const allowed = () => canRead(request, scope)
+
+      if (!streams || !wantsStream(request.headers.accept)) {
+        reply.header('cache-control', 'no-store')
+        const batch = await feed.poll(scope, cursor, { waitMs: wait * 1000, signal, allowed })
+        return batch ?? reply.code(403).send({ error: 'forbidden' })
+      }
+
+      reply
+        .header('content-type', 'text/event-stream')
+        .header('cache-control', 'no-store, no-transform')
+        .header('incremental', '?1')
+        .header('x-accel-buffering', 'no')
+      return reply.send(
+        Readable.from(feed.stream(scope, cursor, { heartbeatMs, signal, allowed })),
+      )
     },
   )
+}
+
+/** Stream only for a client that names the type. A wildcard gets JSON, which anyone can read. */
+export function wantsStream(accept = '') {
+  const weight = (type: string) => {
+    for (const range of accept.toLowerCase().split(',')) {
+      const [name, ...params] = range.split(';').map((part) => part.trim())
+      if (name === type) return Number(params.find((p) => p.startsWith('q='))?.slice(2) ?? 1)
+    }
+    return 0
+  }
+  const stream = weight('text/event-stream')
+  return stream > 0 && stream >= weight('application/json')
 }
 
 export default liveRoutes
 ```
 
 Why it is written this way:
+
+- **Only a client that names `text/event-stream` gets a stream.** `curl` and `fetch()` send `*/*`
+  by default. A script that never asked for a stream should not hang on one. When both types are
+  named with equal weight, the stream wins, since the client said it can read it.
+- **It never answers 406.** Any `Accept` it does not recognize gets JSON.
+- **`streams: false` turns the stream off** for a host that cannot hold one. Clients follow by
+  long poll without a change. If the host cannot hold a request at all, ignore `wait` as well: the
+  clients slow down when empty answers come back at once.
+- **There is no `Vary: Accept`.** Both answers are `no-store`, so no cache keeps either one. If you
+  ever make the JSON form cacheable, add it.
 
 - **An async generator in `Readable.from()`, sent with `reply.send()`.** Fastify pipes it, so
   the generator pauses when the socket is full. Hooks, CORS, and logging keep working, which
@@ -402,8 +426,10 @@ Why it is written this way:
   body it drains the stream, and this one never ends.
 - **`preClose` ends held requests.** `fastify.close()` waits for requests in flight. Clients
   reconnect to the next process and resume.
-- **`canRead` runs again on every pass.** Losing access ends the stream within one heartbeat,
-  and before any further notice goes out. It must read live state. Do not compare against
+- **`canRead` runs again on every pass, in both forms.** Losing access ends a stream within one
+  heartbeat, and turns a held poll into a 403. Either way no further notice goes out. A poll that
+  checks only when it arrives will hand one more notice to someone who was removed while it was
+  held. The check must read live state. Do not compare against
   the principal that was resolved when the stream opened.
 
 The `@fastify/sse` plugin is the official alternative (0.7.0 on 2026-12-31). It handles
@@ -433,13 +459,13 @@ fastify.addHook('onClose', async () => clearInterval(pruner))
 ```
 
 The global auth gateway from `jarvus-fastify` still runs first and answers 401. Declare a
-capability on both routes as you would on any other: an undeclared route needs the highest
+capability on the route as you would on any other: an undeclared route needs the highest
 privilege.
 
 ## More Than One Process
 
 Two things change. The log must be shared, and a write in one process must wake requests held
-by another. Keep the feed and the routes as they are, and swap the log.
+by another. Keep the feed and the route as they are, and swap the log.
 
 ```typescript
 // src/live/pg-log.ts
@@ -569,8 +595,8 @@ and read with `fetch()`:
 ```typescript
 const base = await app.listen({ port: 0, host: '127.0.0.1' })
 const stop = new AbortController()
-const response = await fetch(`${base}/api/live/acme/stream`, {
-  headers: { 'last-event-id': '1041' },
+const response = await fetch(`${base}/api/live/acme`, {
+  headers: { accept: 'text/event-stream', 'last-event-id': '1041' },
   signal: stop.signal,
 })
 ```
@@ -581,16 +607,19 @@ an unread one is garbage-collected, which looks just like a server bug.
 Tests worth having:
 
 - Drop and resume repeatedly while a writer runs. Expect every event once, in order.
-- Both doors return the same events and cursors.
+- Each `Accept` value in the table in `SKILL.md` gets the right form.
+- Both forms return the same events and cursors.
 - A cursor that is pruned, too new, or malformed gets `reset`.
 - After clients leave, nothing is still held.
-- Access removed mid-stream ends it, and the reconnect is refused.
+- Access removed mid-stream ends it, and the reconnect is refused. Access removed while a poll is
+  held gives 403, not the notice.
 - `app.close()` finishes promptly with a stream and a poll open.
 - No notice contains record content.
 
 ## Sources
 
 - [HTML Standard: server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html)
+- [RFC 9110 section 12.5.1: Accept](https://www.rfc-editor.org/rfc/rfc9110#section-12.5.1)
 - [Fastify: Reply](https://fastify.dev/docs/latest/Reference/Reply/) and [Hooks](https://fastify.dev/docs/latest/Reference/Hooks/)
 - [Bun: SQL, including LISTEN/NOTIFY](https://bun.com/docs/runtime/sql)
 - [PostgreSQL: NOTIFY](https://www.postgresql.org/docs/current/sql-notify.html), [LISTEN](https://www.postgresql.org/docs/current/sql-listen.html), and [sequence functions](https://www.postgresql.org/docs/current/functions-sequence.html)

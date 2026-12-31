@@ -20,7 +20,6 @@ Query 5, against the server in [server.md](server.md).
 | The session is a same-origin cookie, or the network supplies identity | `EventSource` |
 | The request needs a header, such as a bearer token | `fetch()` |
 | The request needs a method other than `GET`, or a body | `fetch()` |
-| You must see the status code, for example to send the user to sign in | `fetch()` |
 | You must notice a connection that died silently | `fetch()` |
 
 `EventSource` takes a URL and `withCredentials`, and nothing else. It cannot set headers. Do
@@ -36,15 +35,16 @@ time with a `Last-Event-ID` header. Three limits matter:
    and the page goes quiet until a reload. You must open a new one.
 2. **A new `EventSource` starts with no cursor.** `Last-Event-ID` belongs to the object, so
    pass the cursor as `?after=` when you replace it.
-3. **It hides heartbeats and status codes.** A page cannot tell a quiet stream from a dead one,
-   or a 401 from a 503.
+3. **It hides heartbeats and the reason it failed.** A page cannot tell a quiet stream from a dead
+   one, or a 401 from a 503, or either from a server that answered with JSON.
 
 The server prefers the header over `?after=`. After a drop, the browser repeats the original
 URL, so its `?after=` is out of date and the header is right.
 
 ## The Two Subscribers
 
-Both have the same signature, so the hook does not care which it gets.
+Both have the same signature, so the hook does not care which it gets. Both also follow the feed
+when the server answers with JSON, because [the server always may](../SKILL.md#one-url-two-forms).
 
 ```typescript
 // src/lib/live.ts
@@ -57,141 +57,214 @@ export interface LiveEvent {
   at: string
 }
 
+interface Batch {
+  events: LiveEvent[]
+  cursor: string
+  reset: boolean
+}
+
 export interface LiveHandlers {
   /** Where to resume. Undefined on the first connection. */
   cursor?: string
-  /** `ready` and `reset` both mean: read everything on screen afresh. */
+  onCursor: (cursor: string) => void
+  /** First connection, or the cursor was too old: read everything on screen afresh. */
   onRefresh: () => void
   onEvent: (event: LiveEvent) => void
-  onCursor: (cursor: string) => void
+  /** 401 or 403. The feed has stopped. */
+  onDenied: (status: number) => void
 }
 
-/** Opens the feed and keeps it open until the returned function is called. */
+/** Follows the feed until the returned function is called. */
 export type Subscribe = (url: string, handlers: LiveHandlers) => () => void
 
-const backoff = (attempt: number) =>
-  Math.min(30_000, 1000 * 2 ** attempt) * (0.5 + Math.random() / 2)
+const WAIT_S = 25 // the longest hold the server allows
+const SILENCE_MS = 40_000 // give up on a quieter connection; keep above the wait and heartbeat
+const MIN_GAP_MS = 5_000 // pace for a server that answers at once with nothing
 
-function resumeUrl(url: string, cursor: string | undefined) {
-  const full = new URL(url, location.href)
-  if (cursor !== undefined) full.searchParams.set('after', cursor)
-  return full.href
+const sleep = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const done = () => {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', done)
+      resolve()
+    }
+    const timer = setTimeout(done, ms)
+    signal.addEventListener('abort', done)
+    if (signal.aborted) done()
+  })
+
+/** Shared by both subscribers: the cursor, the JSON form, and the retry loop. */
+class Follower {
+  readonly stop = new AbortController()
+  cursor: string | undefined
+  private failures = 0
+
+  constructor(
+    private url: string,
+    readonly handlers: LiveHandlers,
+  ) {
+    this.cursor = handlers.cursor
+  }
+
+  href(query: Record<string, string> = {}) {
+    const full = new URL(this.url, location.href)
+    if (this.cursor !== undefined) query.after = this.cursor
+    for (const [key, value] of Object.entries(query)) full.searchParams.set(key, value)
+    return full.href
+  }
+
+  moveTo(cursor: string) {
+    this.cursor = cursor
+    this.failures = 0
+    this.handlers.onCursor(cursor)
+  }
+
+  /** False means access is gone and the feed has stopped. Other failures throw. */
+  check(response: Response) {
+    if (response.status === 401 || response.status === 403) {
+      this.stop.abort()
+      this.handlers.onDenied(response.status)
+      return false
+    }
+    if (response.status !== 200) {
+      void response.body?.cancel()
+      throw new Error(`live feed answered ${response.status}`)
+    }
+    this.failures = 0
+    return true
+  }
+
+  /** Apply a JSON answer. Returns how long to wait before asking again. */
+  async applyJson(response: Response, startedAt: number) {
+    const batch = (await response.json()) as Batch
+    if (this.stop.signal.aborted) return 0
+    const refresh = this.cursor === undefined || batch.reset
+    this.moveTo(batch.cursor)
+    if (refresh) this.handlers.onRefresh()
+    for (const event of batch.events) this.handlers.onEvent(event)
+    const quiet = !refresh && batch.events.length === 0
+    return quiet ? Math.max(0, MIN_GAP_MS - (Date.now() - startedAt)) : 0
+  }
+
+  /** Repeat `step`, which resolves to a pause in ms. Back off with jitter when it throws. */
+  async run(step: () => Promise<number>) {
+    const { signal } = this.stop
+    while (!signal.aborted) {
+      let pause: number
+      try {
+        pause = await step()
+      } catch {
+        pause = Math.min(30_000, 1000 * 2 ** this.failures++) * (0.5 + Math.random() / 2)
+      }
+      await sleep(pause, signal)
+    }
+  }
 }
 
 /** Default: same-origin cookies, or identity supplied by the network. */
-export const subscribeNative: Subscribe = (url, h) => {
-  let cursor = h.cursor
-  let source: EventSource
-  let timer: ReturnType<typeof setTimeout>
-  let attempt = 0
+export const subscribeNative: Subscribe = (url, handlers) => {
+  const follower = new Follower(url, handlers)
+  const { signal } = follower.stop
 
-  const open = () => {
-    source = new EventSource(resumeUrl(url, cursor))
-    const on = (type: string, handle: (e: MessageEvent<string>) => void) =>
-      source.addEventListener(type, (e: MessageEvent<string>) => {
-        cursor = e.lastEventId
-        h.onCursor(cursor)
-        handle(e)
-      })
-    on('ready', () => h.onRefresh())
-    on('reset', () => h.onRefresh())
-    on('message', (e) => h.onEvent(JSON.parse(e.data)))
-    source.onopen = () => (attempt = 0)
-    source.onerror = () => {
-      // CONNECTING: the browser is already retrying. CLOSED: it met a non-200 and gave up.
-      if (source.readyState === EventSource.CLOSED) timer = setTimeout(open, backoff(attempt++))
-    }
-  }
+  /** Resolves when the browser gives up, which it does on anything but a 200 event stream. */
+  const stream = () =>
+    new Promise<void>((resolve) => {
+      const source = new EventSource(follower.href())
+      const finish = () => {
+        source.close()
+        signal.removeEventListener('abort', finish)
+        resolve()
+      }
+      signal.addEventListener('abort', finish)
+      const on = (type: string, handle: (e: MessageEvent<string>) => void) =>
+        source.addEventListener(type, (e: MessageEvent<string>) => {
+          follower.moveTo(e.lastEventId)
+          handle(e)
+        })
+      on('ready', () => handlers.onRefresh())
+      on('reset', () => handlers.onRefresh())
+      on('message', (e) => handlers.onEvent(JSON.parse(e.data)))
+      source.onerror = () => {
+        // CONNECTING means the browser is already retrying by itself.
+        if (source.readyState === EventSource.CLOSED) finish()
+      }
+    })
 
-  open()
-  return () => {
-    clearTimeout(timer)
-    source.close()
-  }
+  void follower.run(async () => {
+    await stream()
+    if (signal.aborted) return 0
+    // It cannot say why it gave up. One long poll finds out, and covers us meanwhile.
+    const startedAt = Date.now()
+    const response = await fetch(follower.href({ wait: String(WAIT_S) }), {
+      headers: { accept: 'application/json' },
+      cache: 'no-store',
+      signal: AbortSignal.any([signal, AbortSignal.timeout(SILENCE_MS)]),
+    })
+    return follower.check(response) ? follower.applyJson(response, startedAt) : 0
+  })
+  return () => follower.stop.abort()
 }
 
-/** For a bearer token or any other request header. */
-export function createFetchSubscribe(opts: {
-  headers: () => Promise<Record<string, string>> // called per attempt, so tokens stay fresh
-  onDenied: (status: 401 | 403) => void
-  silenceMs?: number // give up on a connection quieter than this; keep it above the heartbeat
-}): Subscribe {
-  const { headers, onDenied, silenceMs = 40_000 } = opts
-  return (url, h) => {
-    const stop = new AbortController()
-    let cursor = h.cursor
-    let retryMs: number | undefined
-    let attempt = 0
+/** For a bearer token or any other request header. Called per request, so tokens stay fresh. */
+export const createFetchSubscribe =
+  (headers: () => Promise<Record<string, string>>): Subscribe =>
+  (url, handlers) => {
+    const follower = new Follower(url, handlers)
+    const { signal } = follower.stop
 
-    const connect = async () => {
+    void follower.run(async () => {
+      const startedAt = Date.now()
       const quiet = new AbortController()
-      let timer = setTimeout(() => quiet.abort(), silenceMs)
+      let timer = setTimeout(() => quiet.abort(), SILENCE_MS)
       try {
-        const response = await fetch(url, {
-          headers: {
-            ...(await headers()),
-            accept: 'text/event-stream',
-            ...(cursor === undefined ? {} : { 'last-event-id': cursor }),
-          },
+        // One request that works either way: a stream ignores `wait`, a JSON answer uses it.
+        const response = await fetch(follower.href({ wait: String(WAIT_S) }), {
+          headers: { ...(await headers()), accept: 'text/event-stream, application/json;q=0.9' },
           cache: 'no-store',
-          signal: AbortSignal.any([stop.signal, quiet.signal]),
+          signal: AbortSignal.any([signal, quiet.signal]),
         })
-        if (response.status === 401 || response.status === 403) {
-          stop.abort()
-          onDenied(response.status)
-          return
-        }
+        if (!follower.check(response)) return 0
         const type = response.headers.get('content-type') ?? ''
-        if (response.status !== 200 || !type.startsWith('text/event-stream') || !response.body) {
-          await response.body?.cancel()
-          throw new Error(`live feed answered ${response.status} ${type}`)
+        if (!type.startsWith('text/event-stream') || !response.body) {
+          return await follower.applyJson(response, startedAt)
         }
+
+        let retryMs = 2000
         const messages = parseEventStream(response.body, {
           onRetry: (ms) => (retryMs = ms),
           onBytes: () => {
-            attempt = 0
             clearTimeout(timer)
-            timer = setTimeout(() => quiet.abort(), silenceMs)
+            timer = setTimeout(() => quiet.abort(), SILENCE_MS)
           },
         })
         for await (const message of messages) {
-          if (stop.signal.aborted) return
-          cursor = message.id
-          h.onCursor(cursor)
-          if (message.event === 'message') h.onEvent(JSON.parse(message.data))
-          else if (message.event === 'ready' || message.event === 'reset') h.onRefresh()
+          if (signal.aborted) return 0
+          follower.moveTo(message.id)
+          if (message.event === 'message') handlers.onEvent(JSON.parse(message.data))
+          else if (message.event === 'ready' || message.event === 'reset') handlers.onRefresh()
         }
+        return retryMs // the server ended the stream on purpose
       } finally {
         clearTimeout(timer)
       }
-    }
-
-    void (async () => {
-      while (!stop.signal.aborted) {
-        const failed = await connect().then(
-          () => false,
-          () => true,
-        )
-        if (stop.signal.aborted) return
-        // A clean end is the server closing on purpose: come back after its retry: time.
-        const wait = failed ? backoff(attempt++) : (retryMs ?? 2000)
-        await new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, wait)
-          stop.signal.addEventListener('abort', () => (clearTimeout(timer), resolve()), {
-            once: true,
-          })
-        })
-      }
-    })()
-
-    return () => stop.abort()
+    })
+    return () => follower.stop.abort()
   }
-}
 ```
 
-The native subscriber cannot see a 401. That is fine when the page also makes ordinary API
-calls: the next refetch gets the 401 and your normal sign-in handling takes over. Until then it
-retries with backoff, at most every 30 seconds.
+How each one falls back:
+
+- **`fetch()`** names both types and always sends `wait`. A stream ignores `wait`. A JSON answer
+  has already been held for it, so the client applies the batch and asks again. A server without
+  streams costs it nothing extra.
+- **`EventSource`** cannot read JSON, and closes without saying why. The subscriber then makes one
+  long poll. That poll shows a 401 or 403, picks up any changes, and covers the page while it is
+  held. Then it tries the stream again. After a deploy the stream comes back. On a server without
+  streams this repeats, at the cost of one small extra request per poll. If that is your normal
+  case, use `createFetchSubscribe` even when you need no headers.
+
+A server that cannot hold a request answers at once with nothing. `MIN_GAP_MS` keeps that from
+becoming a tight loop: the client then asks every five seconds.
 
 ## Parsing the Stream
 
@@ -269,11 +342,18 @@ export function useLiveUpdates(
   onChange: (change: LiveChange) => void,
   {
     subscribe = subscribeNative,
+    onDenied = () => {},
     windowMs = 150,
     pauseWhenHidden = true,
-  }: { subscribe?: Subscribe; windowMs?: number; pauseWhenHidden?: boolean } = {},
+  }: {
+    subscribe?: Subscribe
+    onDenied?: (status: number) => void
+    windowMs?: number
+    pauseWhenHidden?: boolean
+  } = {},
 ) {
   const notify = useEffectEvent(onChange)
+  const denied = useEffectEvent(onDenied)
 
   useEffect(() => {
     let cursor: string | undefined
@@ -300,6 +380,7 @@ export function useLiveUpdates(
           onCursor: (next) => (cursor = next),
           onRefresh: () => ((all = true), queue()),
           onEvent: (event) => (events.push(event), queue()),
+          onDenied: (status) => denied(status),
         })
       } else if (!wanted && stop) {
         stop()
@@ -336,7 +417,7 @@ Call it once, near the top of the page or layout, and let the query cache fan ou
 ```tsx
 const queryClient = useQueryClient()
 
-useLiveUpdates(`/api/live/${workspace}/stream`, (change) => {
+useLiveUpdates(`/api/live/${workspace}`, (change) => {
   if (change.all) return void queryClient.invalidateQueries()
   const orders = new Set(change.events.map((e) => e.subjects.order).filter(Boolean))
   for (const id of orders) void queryClient.invalidateQueries({ queryKey: ['orders', id] })
@@ -348,19 +429,22 @@ With a bearer token, create the subscriber **outside** the component. A new func
 render would reopen the stream each time:
 
 ```tsx
-const subscribe = createFetchSubscribe({
-  headers: async () => ({ authorization: `Bearer ${await getAccessToken()}` }),
-  onDenied: () => signIn(),
-})
+const subscribe = createFetchSubscribe(async () => ({
+  authorization: `Bearer ${await getAccessToken()}`,
+}))
 
-useLiveUpdates(url, onChange, { subscribe })
+useLiveUpdates(url, onChange, { subscribe, onDenied: () => signIn() })
 ```
+
+`onDenied` works with either subscriber. The feed stops after a 401 or 403 and does not retry
+until the component mounts again or the page is hidden and shown.
 
 Notes:
 
 - **The first `ready` causes one extra refetch.** It covers changes made between loading the
   data and opening the stream. To avoid it, have the read route return the cursor it read
-  *before* querying the data, and start the stream with `?after=`.
+  *before* querying the data, and add that
+  first cursor to the URL as `?after=`. Keep the URL fixed afterwards, or the feed reopens.
 - **You will hear your own changes.** The echo costs one refetch and does no harm.
 - **Keep showing the current data while it refetches.** A live page that flashes a spinner on
   each change is worse than a stale one.

@@ -31,6 +31,10 @@ A proxy that collects the response before passing it on turns a stream into sile
 | Traefik | Flushes responses it sees as streaming at once. Nothing to set |
 | Apache `mod_proxy` | Set `flushpackets=on` on the worker |
 
+If you cannot fix a proxy, set `streams: false` on the server. Clients then follow by long poll,
+which buffering does not hurt. They cannot detect this case themselves: a buffered stream looks
+like a quiet one.
+
 Send `Incremental: ?1` as well. RFC 10036 defines it for exactly this purpose, but a proxy that
 does not know it will ignore it. It does not replace the settings above yet.
 
@@ -92,7 +96,8 @@ them back.
 - **Check again on every reconnect.** Each one is a new request, so this happens by itself. Do
   not skip it because a client has a valid cursor. A cursor is a position, not a permission.
 - **Check again while the stream is open.** The server pattern does so before each read. When
-  access is gone, end the stream. The client reconnects and gets the real 401 or 403.
+  access is gone, end the stream. The client reconnects and gets the real 401 or 403. A held poll
+  is checked again the same way, and answers 403.
 - **Do not send a "you lost access" event.** It is a second path for authorization, and clients
   will forget to handle it.
 - **An expired token ends the stream too.** The `fetch()` client asks for new headers on each
@@ -113,8 +118,9 @@ type without the id.
 - **Cross-origin streams need CORS.** Prefer the same origin. Otherwise:
   - For `EventSource` with cookies, set `withCredentials: true`. The server must answer with the
     exact origin and `Access-Control-Allow-Credentials: true`. A `*` is refused.
-  - For `fetch()`, sending `Authorization` or `Last-Event-ID` causes a preflight. List both in
-    `Access-Control-Allow-Headers`.
+  - For `fetch()`, sending `Authorization` causes a preflight. List it in
+    `Access-Control-Allow-Headers`. The client here sends its cursor as `?after=`, so it does not
+    need `Last-Event-ID` listed.
   - Cookie-authenticated streams should allow only origins you name. Never reflect any origin.
 
 ## Limits and Fan-Out
@@ -145,7 +151,7 @@ type without the id.
 - All clients come back at once. The server sends each one a random `retry:` between 1 and 4
   seconds, and the client backs off with jitter on errors.
 - During the switch, a proxy may answer 502 or 503. Native `EventSource` treats that as final.
-  Use the wrapper in [client.md](client.md), which opens a new one.
+  Use the subscriber in [client.md](client.md), which polls once and then opens a new one.
 
 ## Service Workers
 
@@ -180,6 +186,8 @@ the feed. See the [Push API](https://developer.mozilla.org/en-US/docs/Web/API/Pu
 |---------|--------------|
 | Nothing arrives, then a lump | A proxy is buffering, or something is compressing |
 | Works direct, not through the proxy | The same. Compare `curl -N` against both |
+| `curl` gets JSON and exits | It did not ask for a stream. Add `-H 'Accept: text/event-stream'` |
+| `EventSource` closes at once, page still updates | The server or a proxy answers with JSON. The fallback is working |
 | Drops at a steady 30, 55, or 60 s | An idle timeout shorter than the heartbeat, or a total timeout |
 | Whole app stalls with several tabs | HTTP/1.1 and the limit of six connections |
 | Page goes quiet after a deploy | `EventSource` met a 502 or 503 and gave up |

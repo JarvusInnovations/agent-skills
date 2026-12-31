@@ -2,8 +2,8 @@
 
 The Jarvus house style for **live updates in web apps**: how a page, CLI, or agent finds out that
 something changed on the server. The server keeps a cursor-ordered log of small change notices,
-clients follow it over **Server-Sent Events** (or a long poll, for scripts), and everyone refetches
-through the normal read API.
+clients follow it at one URL over **Server-Sent Events** (or a JSON long poll, for scripts and for
+hosts that cannot stream), and everyone refetches through the normal read API.
 
 ## When you'd want it
 
