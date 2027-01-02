@@ -208,5 +208,9 @@ finalize the body, confirm validate is green, *then* merge.
   (see `references/workflow-internals.md`). Prefer one that fails obviously when
   unedited — e.g. a `<!-- DRAFT: replace before merging -->` sentinel — since the
   default near-empty template looks deceptively publish-ready.
+- **No bot token is needed.** If a repo still passes `secrets.BOT_GITHUB_TOKEN`, a release
+  fails on an expired token, or a deploy did not start after a release, read
+  `references/release-without-bot-token.md`. It has the workflows, the one repository
+  setting, and the checks for the next release.
 - See `references/workflow-internals.md` for the workflow file shapes and the
   infra-components action refs, when you need to inspect or set up the automation itself.

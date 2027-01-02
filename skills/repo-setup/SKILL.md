@@ -170,21 +170,33 @@ CI should pin the same versions it declares. Provisioning and caching details ar
 
 ### 6. Wire the release workflows
 
-Copy the four workflows from a repo already on the flow (`harvest-axi` and `gws-axi`
-are good references) rather than writing them from scratch — they're thin wrappers
-around `JarvusInnovations/infra-components` actions, and the wrappers carry hard-won
-details:
+Take the workflows from the `jarvus-release-flow` skill rather than writing them from
+scratch, or copying a repo that may still use a bot token. They're thin wrappers around
+`JarvusInnovations/infra-components` actions, and the wrappers carry hard-won details:
 
 | Workflow | Trigger |
 | --- | --- |
 | `release-prepare.yml` | push to `develop` — opens/refreshes the Release PR |
 | `release-validate.yml` | PR to `main` — gates title format and tag collision |
 | `release-publish.yml` | Release PR merged — tags and publishes |
-| `<publish>.yml` | GitHub release published — ships the artifact |
+| `<publish>.yml` | started by `release-publish` at the tag — ships the artifact |
 
-`release-publish.yml` uses `secrets.BOT_GITHUB_TOKEN`; the other two use
-`secrets.GITHUB_TOKEN`. Confirm the bot token exists at the org level, or the publish
-step fails only at the moment you most want it to work.
+All three release workflows use the built-in `github.token`, so there is no secret to set
+up. Two things make that work, and both fail only later if you miss them:
+
+- **Let GitHub Actions create pull requests**, or `release-prepare` can't open the Release PR:
+
+  ```sh
+  gh api -X PUT repos/JarvusInnovations/<name>/actions/permissions/workflow \
+    -F can_approve_pull_request_reviews=true
+  ```
+
+- **Name the publish or deploy workflow in `dispatch-workflows`** in `release-publish.yml`. A
+  release made with the built-in token does not start `on: release` workflows.
+
+The full recipe, with the workflow files and how to move a repo off `BOT_GITHUB_TOKEN`, is
+[`release-without-bot-token.md`](https://github.com/JarvusInnovations/agent-skills/blob/main/skills/jarvus-release-flow/references/release-without-bot-token.md)
+in `jarvus-release-flow`.
 
 How these behave once running — the changelog comment, the version bump, merging to
 publish — is **`jarvus-release-flow`**. Don't reimplement that reasoning here.
@@ -205,10 +217,9 @@ Expect `default=develop squash=false rebase=false merge=true autodel=true`, and 
 
 ## Gotchas that only appear on brand-new repos
 
-**PR checks stuck at `action_required`.** GitHub requires manual approval for workflow
-runs from first-time contributors, and `github-actions[bot]` counts as one on a repo
-with no history. The Release PR's checks sit unapproved with no explanation. Approve
-them once and it stops recurring:
+**PR checks stuck at `action_required`.** GitHub holds the checks of any PR that the
+built-in token opens, so each new Release PR starts this way, not only the first. Editing
+its title or body starts a fresh `release-validate`. To release a held run:
 
 ```sh
 gh api -X POST repos/<owner>/<repo>/actions/runs/<run-id>/approve
