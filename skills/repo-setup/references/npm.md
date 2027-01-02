@@ -92,8 +92,9 @@ won't boot.
 
 ## The publish workflow
 
-Triggered by the GitHub release that `release-publish` creates, so it runs *after* the
-Release PR merges:
+Started by `release-publish` at the new tag, through `dispatch-workflows: publish-npm.yml`
+(see step 6 of `SKILL.md`), so it runs *after* the Release PR merges. `on: release` covers a
+release that a person publishes by hand:
 
 ```yaml
 name: Publish npm package
@@ -101,6 +102,12 @@ name: Publish npm package
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      release-tag:
+        description: 'Release tag to publish, e.g. v1.2.3. Run the workflow from this same tag.'
+        required: true
+        type: string
 
 jobs:
   publish-npm:

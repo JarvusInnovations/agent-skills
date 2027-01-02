@@ -26,7 +26,7 @@ jobs:
     steps:
     - uses: JarvusInnovations/infra-components@channels/github-actions/release-prepare/latest
       with:
-        github-token: ${{ secrets.GITHUB_TOKEN }}
+        github-token: ${{ github.token }}
         release-branch: main
 ```
 
@@ -38,18 +38,10 @@ tag, then patch-increment its final number. No commit analysis. Subsequent pushe
 update only the changelog comment — never the title or body, so edits you make to
 either are never clobbered.
 
-**Token variant.** A PR created with the default `GITHUB_TOKEN` cannot trigger other
-workflows — GitHub suppresses workflow events for actions taken with that token — so
-`release-validate` will **not** run on the bot-created PR until someone edits it.
-Repos that want validate green from the start pass the bot token to prepare too:
-
-```yaml
-        github-token: ${{ secrets.BOT_GITHUB_TOKEN }}
-```
-
-Trade-off: `GITHUB_TOKEN` is least-privilege but the first validate run only happens
-after your first title/body edit (or a `develop` sync); `BOT_GITHUB_TOKEN` makes
-validate fire immediately at the cost of using the PAT/app token in one more place.
+**Checks on the new PR wait for approval.** The built-in token opens the PR, so GitHub
+holds its `pull_request` runs, `release-validate` included, until someone selects **Approve
+workflows to run**. Your first title or body edit starts a validate run without approval.
+See `release-without-bot-token.md`.
 
 **Custom PR body template.** If the repo has a `.github/release-pr-template.md`,
 prepare uses it for the new PR's body; otherwise the body is a near-empty default
@@ -71,7 +63,7 @@ jobs:
     steps:
     - uses: JarvusInnovations/infra-components@channels/github-actions/release-validate/latest
       with:
-        github-token: ${{ secrets.GITHUB_TOKEN }}
+        github-token: ${{ github.token }}
 ```
 
 Re-runs on every edit to the PR (including title/body edits you make). Exactly two
@@ -90,21 +82,28 @@ on:
   pull_request:
     branches: [ main ]
     types: [ closed ]
+permissions:
+  contents: write # create the tag and release
+  actions: write  # start the workflows below
 jobs:
   release-publish:
     runs-on: ubuntu-latest
     steps:
     - uses: JarvusInnovations/infra-components@channels/github-actions/release-publish/latest
       with:
-        github-token: ${{ secrets.BOT_GITHUB_TOKEN }}
+        github-token: ${{ github.token }}
+        dispatch-workflows: publish-npm.yml # whatever follows a release; omit if nothing does
 ```
 
 Fires when the PR closes. On a *merged* close it cuts the tag and publishes at the
 title's version, with the PR body passed **verbatim** as the release notes — taken
 from the closed-PR webhook payload, so a body edited seconds before merge can race
-the payload. A title ending `-rc.N` publishes with `prerelease: true`. Note it uses
-`BOT_GITHUB_TOKEN` (a PAT/app token), not the default `GITHUB_TOKEN` — publishing
-usually needs to push tags/trigger downstream workflows that `GITHUB_TOKEN` can't.
+the payload. A title ending `-rc.N` publishes with `prerelease: true`.
+
+GitHub starts no `on: release` workflow for a release made with the built-in token, so the
+action starts the ones in `dispatch-workflows`. Older repos pass
+`secrets.BOT_GITHUB_TOKEN` instead and rely on `on: release`; that token expires. To move
+one, follow `release-without-bot-token.md`.
 
 ### `ci.yml` (illustrative — language-specific)
 
@@ -132,8 +131,8 @@ Independent of the release actions but must be green on the Release PR like any 
 
 ## npm publishing
 
-Repos that publish to npm typically also have a `publish-npm.yml` invoked by the
-publish step (or `release-publish` handles it directly). Trusted Publishing (OIDC,
+Repos that publish to npm typically also have a `publish-npm.yml`, which
+`release-publish` starts through `dispatch-workflows`. Trusted Publishing (OIDC,
 no token) is the preferred path — configured on npmjs.com by linking the repo +
 the publishing workflow. A first-ever publish sometimes needs a manual bootstrap
 (`npm publish`) before Trusted Publishing can take over for subsequent automated releases.
@@ -155,7 +154,8 @@ gh pr list --state open --json number,title | jq '.[] | select(.title|startswith
 
 To add this flow to a repo that doesn't have it: create the three `release-*.yml`
 files above (adjusting `release-branch` if not `main`), add a `ci.yml` for the repo's
-stack, and ensure `BOT_GITHUB_TOKEN` is set in repo/org secrets for `release-publish`.
+stack, and turn on the repository setting that lets GitHub Actions create pull requests.
+No token secret is needed: see `release-without-bot-token.md`.
 Pin the infra-components refs to the `.../latest` channels as shown, or to a specific
 version if the org standardizes one. Always confirm the current recommended channel/ref
 before writing — read the infra-components repo (e.g. `gh-axi repo view
